@@ -1,0 +1,45 @@
+- name: Deploy Slurm conf
+  hosts: all
+  become: true
+  tasks:
+    - name: Ensure /etc/slurm exists
+      ansible.builtin.file:
+        path: /etc/slurm
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Copy slurm.conf from repo to nodes
+      ansible.builtin.copy:
+        src: "../slurm/slurm.conf"
+        dest: "/etc/slurm/slurm.conf"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: restart slurm
+  
+  handlers:
+    - name: restart slurm
+      ansible.builtin.debug:
+        msg: "slurm.conf update; restart handled by per-role plays below"
+
+- name: Restart Slurm services
+  hosts: head
+  become: true
+  tasks:
+    - name: Restart slurmctld
+      ansible.builtin.systemd:
+        name: slurmctld
+        state: restarted
+        enabled: true
+
+- name: Restart compute daemons
+  hosts: compute
+  become: true
+  tasks:
+    - name: Restart slurmd
+      ansible.builtin.systemd: 
+        name: slurmd
+        state: restarted
+        enabled: true

@@ -1,0 +1,2 @@
+mpi_prefix: /opt/mpi-validate
+mpi_build_dir: /opt/mpi-validate/build

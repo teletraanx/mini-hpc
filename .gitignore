@@ -1,0 +1,21 @@
+# Ansible
+*.retry
+/tmp/
+ansible/tmp/
+ansible/*.retry
+
+# MPI binaries
+mpi_validate
+*.o
+
+# OS / editor noise
+*~
+*.swp
+.DS_Store
+
+# Slurm state
+var/spool/
+var/log/slurm/
+
+# Secrets
+*.key

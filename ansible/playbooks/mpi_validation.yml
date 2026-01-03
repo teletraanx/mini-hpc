@@ -1,0 +1,87 @@
+- name: Install MPI toolchain and deploy MPI validation programs
+  hosts: all
+  become: true
+  tasks:
+    - name: Install build tools and OpenMPI
+      ansible.builtin.dnf:
+        name:
+          - gcc-c++
+          - cmake
+          - make
+          - openmpi
+          - openmpi-devel
+        state: present
+
+    - name: Ensure install dir exists
+      ansible.builtin.file:
+        path: /opt/mpi/mpi-validate
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Build MPI validation binary on head and distriubute to all nodes
+  hosts: head
+  become: true
+  vars:
+    build_dir: /opt/mpi/mpi-validate
+    bin_path: /opt/mpi/mpi-validate/mpi_validate
+  tasks:
+    - name: Copy Source to head
+      ansible.builtin.copy:
+        src: files/mpi_validate.cpp
+        dest: "{{ build_dir }}/mpi_validate.cpp"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Compile on head
+      ansible.builtin.shell: |
+        set -euo pipefail
+        MPICXX="$(command -v mpicxx || true)"
+        if [ -z "$MPICXX" ] && [ -x /usr/lib64/openmpi/bin/mpicxx ]; then
+          MPICXX=/usr/lib64/openmpi/bin/mpicxx
+          export PATH="/usr/lib64/openmpi/bin:$PATH"
+          export LD_LIBRARY_PATH="/usr/lib64/openmpi/lib:${LD_LIBRARY_PATH:-}"
+        fi
+        "$MPICXX" -O2 -std=c++17 {{ build_dir }}/mpi_validate.cpp -o {{ bin_path }}
+      args:
+        executable: /bin/bash
+
+    - name: Ensure binary is executable
+      ansible.builtin.file:
+        path: "{{ bin_path }}"
+        mode: "0755"
+        owner: root
+        group: root
+
+    - name: Fetch compiled binary from head to controller tmp
+      ansible.builtin.fetch:
+        src: "{{ bin_path }}"
+        dest: "/tmp/mpi_validate_bin/"
+        flat: true
+
+- name: Copy MPI validation binary to all nodes
+  hosts: all
+  become: true
+  tasks:
+    - name: Copy binary to nodes
+      ansible.builtin.copy:
+        src: "/tmp/mpi_validate_bin/mpi_validate"
+        dest: "/opt/mpi/mpi-validate/mpi_validate"
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Run MPI validation through Slurm
+  hosts: head
+  become: true
+  tasks:
+    - name: Run validation (2 tasks)
+      ansible.builtin.command: >
+        srun --chdir=/tmp -n 2 /opt/mpi/mpi-validate/mpi_validate
+      register: mpi_run
+
+    - name: Show output
+      ansible.builtin.debug:
+        var: mpi_run.stdout_lines

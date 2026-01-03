@@ -1,0 +1,20 @@
+- name: Baseline config for all nodes
+  hosts: all
+  become: true
+  tasks:
+    - name: Install baseline packages
+      dnf:
+        name:
+          - vim
+          - git
+          - curl
+          - wget
+          - chrony
+          - python3
+        state: present
+
+    - name: Ensure chrony is enabled
+      service:
+        name: chronyd
+        state: started
+        enabled: true
